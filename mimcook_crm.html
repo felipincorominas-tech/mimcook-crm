@@ -525,6 +525,15 @@ function crmExportInternalStorage() {
     origin: location.origin,
     copies
   };
+  let carrier = document.getElementById('crm-internal-recovery-carrier');
+  if (!carrier) {
+    carrier = document.createElement('textarea');
+    carrier.id = 'crm-internal-recovery-carrier';
+    carrier.setAttribute('aria-label', 'Paquete interno de recuperación');
+    carrier.style.cssText = 'position:fixed;left:-10000px;top:-10000px;width:1px;height:1px';
+    document.body.appendChild(carrier);
+  }
+  carrier.value = JSON.stringify(pack);
   const blob = new Blob([JSON.stringify(pack, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
