@@ -399,72 +399,117 @@ function fixDuplicateIds(arr) {
   });
 }
 
-function loadState() {
-  localStorage.removeItem('mimcook_crm_v2');
-  localStorage.removeItem('mimcook_crm_v3');
-  localStorage.removeItem('mimcook_crm_v4');
-  localStorage.removeItem('mimcook_crm_v5');
-  localStorage.removeItem('mimcook_crm_v6');
-  localStorage.removeItem('mimcook_crm_v7');
-  localStorage.removeItem('mimcook_crm_v8');
-  localStorage.removeItem('mimcook_crm_v9');
-  localStorage.removeItem('mimcook_crm_v10');
-  localStorage.removeItem('mimcook_crm_v11');
-  localStorage.removeItem('mimcook_crm_v12');
-  localStorage.removeItem('mimcook_crm_v13');
-  localStorage.removeItem('mimcook_crm_v14');
-  localStorage.removeItem('mimcook_crm_v15');
-  localStorage.removeItem('mimcook_crm_v16');
-  localStorage.removeItem('mimcook_crm_v17');
-  localStorage.removeItem('mimcook_crm_v18');
-  localStorage.removeItem('mimcook_crm_v19');
-  try {
-    const saved = localStorage.getItem('mimcook_crm_v20');
-    if (saved) {
-      state = JSON.parse(saved);
-      if (!state.comisiones) state.comisiones = [];
-      if (!state.formaciones) state.formaciones = [];
-      if (!state.reuniones) state.reuniones = [];
-      if (!state.pipeline) state.pipeline = [];
-      if (!state.clientesFinales) state.clientesFinales = [];
-      if (!state.operaciones) state.operaciones = [];
-      if (!state.ventasVerificadas) state.ventasVerificadas = [];
-      const allIds = [
-        ...(state.pipeline||[]), ...(state.distribuidores||[]),
-        ...(state.proformas||[]), ...(state.demos||[]),
-        ...(state.acciones||[]), ...(state.comisiones||[]), ...(state.cartera||[]),
-        ...(state.formaciones||[]), ...(state.reuniones||[]), ...(state.clientesFinales||[]), ...(state.operaciones||[]), ...(state.ventasVerificadas||[])
-      ].map(x => typeof x.id === 'number' ? x.id : 0);
-      nextId = Math.max(100, ...allIds);
-      state.pipeline       = fixDuplicateIds(state.pipeline||[]);
-      state.distribuidores = fixDuplicateIds(state.distribuidores||[]);
-      state.proformas      = fixDuplicateIds(state.proformas||[]);
-      state.demos          = fixDuplicateIds(state.demos||[]);
-      state.acciones       = fixDuplicateIds(state.acciones||[]);
-      state.comisiones     = fixDuplicateIds(state.comisiones||[]);
-      state.cartera        = fixDuplicateIds(state.cartera||[]);
-      state.formaciones    = fixDuplicateIds(state.formaciones||[]);
-      state.operaciones   = fixDuplicateIds(state.operaciones||[]);
-      state.ventasVerificadas = fixDuplicateIds(state.ventasVerificadas||[]);
-      state.proformas.forEach(p => { if (!p.responsable) p.responsable = 'Felipe'; });
-      return;
-    }
-  } catch(e) {}
-  state = JSON.parse(JSON.stringify(DEFAULT));
+const CRM_STORAGE_KEY = 'mimcook_crm_v20';
+const CRM_STORAGE_PREVIOUS_KEY = 'mimcook_crm_v20_previous';
+const CRM_STORAGE_TEMP_KEY = 'mimcook_crm_v20_write_test';
+const CRM_LEGACY_KEYS = Array.from({length:18}, (_,i) => 'mimcook_crm_v' + (19-i));
+let crmStorageWritable = true;
+let crmStorageIssue = '';
+let crmStorageWarningShown = false;
+let crmLoadedStorageKey = '';
+
+function crmPrepareLoadedState(candidate) {
+  state = candidate;
+  if (!state.comisiones) state.comisiones = [];
+  if (!state.formaciones) state.formaciones = [];
   if (!state.reuniones) state.reuniones = [];
   if (!state.pipeline) state.pipeline = [];
   if (!state.clientesFinales) state.clientesFinales = [];
   if (!state.operaciones) state.operaciones = [];
   if (!state.ventasVerificadas) state.ventasVerificadas = [];
+  const allIds = [
+    ...(state.pipeline||[]), ...(state.distribuidores||[]),
+    ...(state.proformas||[]), ...(state.demos||[]),
+    ...(state.acciones||[]), ...(state.comisiones||[]), ...(state.cartera||[]),
+    ...(state.formaciones||[]), ...(state.reuniones||[]), ...(state.clientesFinales||[]), ...(state.operaciones||[]), ...(state.ventasVerificadas||[])
+  ].map(x => typeof x.id === 'number' ? x.id : 0);
+  nextId = Math.max(100, ...allIds);
+  state.pipeline = fixDuplicateIds(state.pipeline||[]);
+  state.distribuidores = fixDuplicateIds(state.distribuidores||[]);
+  state.proformas = fixDuplicateIds(state.proformas||[]);
+  state.demos = fixDuplicateIds(state.demos||[]);
+  state.acciones = fixDuplicateIds(state.acciones||[]);
+  state.comisiones = fixDuplicateIds(state.comisiones||[]);
+  state.cartera = fixDuplicateIds(state.cartera||[]);
+  state.formaciones = fixDuplicateIds(state.formaciones||[]);
+  state.reuniones = fixDuplicateIds(state.reuniones||[]);
+  state.clientesFinales = fixDuplicateIds(state.clientesFinales||[]);
+  state.operaciones = fixDuplicateIds(state.operaciones||[]);
+  state.ventasVerificadas = fixDuplicateIds(state.ventasVerificadas||[]);
+}
+
+function loadState() {
+  // Nunca borrar claves antiguas al abrir: pueden ser la única copia recuperable.
+  const candidates = [CRM_STORAGE_KEY, ...CRM_LEGACY_KEYS];
+  let foundStoredData = false;
+  const unreadable = [];
+  for (const key of candidates) {
+    const saved = localStorage.getItem(key);
+    if (!saved) continue;
+    foundStoredData = true;
+    try {
+      const parsed = JSON.parse(saved);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Formato no válido');
+      crmPrepareLoadedState(parsed);
+      crmLoadedStorageKey = key;
+      return;
+    } catch (e) {
+      unreadable.push(key);
+    }
+  }
+
+  state = JSON.parse(JSON.stringify(DEFAULT));
+  crmPrepareLoadedState(state);
+
+  // Si había datos pero no se pudieron leer, bloquear toda escritura para no sustituirlos por DEFAULT.
+  if (foundStoredData) {
+    crmStorageWritable = false;
+    crmStorageIssue = 'Se encontraron datos locales que no se pueden leer (' + unreadable.join(', ') + '). El CRM se ha abierto en modo seguro y NO sobrescribirá el almacenamiento. Descarga una copia y solicita recuperación antes de seguir editando.';
+  }
 }
 
 function saveState() {
-  localStorage.setItem('mimcook_crm_v20', JSON.stringify(state));
+  if (!crmStorageWritable) {
+    if (!crmStorageWarningShown) {
+      crmStorageWarningShown = true;
+      alert(crmStorageIssue || 'El almacenamiento está en modo seguro. No se ha sobrescrito ningún dato.');
+    }
+    return false;
+  }
+
+  const serialized = JSON.stringify(state);
+  const previous = localStorage.getItem(CRM_STORAGE_KEY);
+  try {
+    // Escritura en dos fases: comprobar espacio antes de tocar la copia activa.
+    localStorage.setItem(CRM_STORAGE_TEMP_KEY, serialized);
+    if (localStorage.getItem(CRM_STORAGE_TEMP_KEY) !== serialized) throw new Error('No se pudo verificar la escritura temporal');
+
+    // Conservar automáticamente la versión inmediatamente anterior antes de cada cambio real.
+    if (previous !== null && previous !== serialized) {
+      localStorage.setItem(CRM_STORAGE_PREVIOUS_KEY, previous);
+      localStorage.setItem(CRM_STORAGE_PREVIOUS_KEY + '_meta', JSON.stringify({
+        savedAt: new Date().toISOString(),
+        source: CRM_STORAGE_KEY
+      }));
+    }
+
+    localStorage.setItem(CRM_STORAGE_KEY, serialized);
+    if (localStorage.getItem(CRM_STORAGE_KEY) !== serialized) throw new Error('No se pudo verificar la copia activa');
+    localStorage.removeItem(CRM_STORAGE_TEMP_KEY);
+  } catch (e) {
+    try { localStorage.removeItem(CRM_STORAGE_TEMP_KEY); } catch (_) {}
+    alert('No se ha podido guardar de forma segura. No se ha eliminado la copia anterior. Descarga un backup antes de continuar.');
+    return false;
+  }
+
   const ind = document.getElementById('save-ind');
-  ind.style.display = 'block';
-  clearTimeout(ind._t);
-  ind._t = setTimeout(() => ind.style.display = 'none', 2000);
+  if (ind) {
+    ind.style.display = 'block';
+    clearTimeout(ind._t);
+    ind._t = setTimeout(() => ind.style.display = 'none', 2000);
+  }
   updateHeader();
+  return true;
 }
 
 function exportBackup() {
@@ -3147,6 +3192,7 @@ function crmSaveVenta(id){
 
 // ===================== INIT =====================
 loadState();
+if (crmStorageIssue) setTimeout(() => { if (!crmStorageWarningShown) { crmStorageWarningShown = true; alert(crmStorageIssue); } }, 0);
 if (!state.comisiones) state.comisiones = [];
 if (!state.formaciones) state.formaciones = [];
 
