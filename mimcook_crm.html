@@ -158,7 +158,7 @@ select.cell-select { border: 1px solid #f5c842; border-radius: 4px; padding: 2px
       <span id="bell-badge" style="display:none;position:absolute;top:0px;right:0px;background:#ef4444;color:white;font-size:10px;font-weight:800;border-radius:999px;min-width:16px;height:16px;line-height:16px;text-align:center;padding:0 3px">0</span>
     </button>
     <div class="save-indicator" id="save-ind" style="display:none">✓ Guardado</div>
-    <button onclick="if(confirm('¿Exportar copia de seguridad (backup) de todos los datos?')){exportBackup();}" style="background:none;border:1px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.6);font-size:10px;padding:3px 8px;border-radius:5px;cursor:pointer;margin-left:4px" title="Exportar backup">💾 Backup</button><button onclick="document.getElementById('crm-restore-file').click()" style="background:none;border:1px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.7);font-size:10px;padding:3px 8px;border-radius:5px;cursor:pointer;margin-left:4px" title="Restaurar backup JSON">↥ Restaurar</button><input id="crm-restore-file" type="file" accept=".json,application/json" style="display:none" onchange="crmRestoreBackupFile(this)">
+    <button onclick="if(confirm('¿Exportar copia de seguridad (backup) de todos los datos?')){exportBackup();}" style="background:none;border:1px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.6);font-size:10px;padding:3px 8px;border-radius:5px;cursor:pointer;margin-left:4px" title="Exportar backup">💾 Backup</button><button onclick="document.getElementById('crm-restore-file').click()" style="background:none;border:1px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.7);font-size:10px;padding:3px 8px;border-radius:5px;cursor:pointer;margin-left:4px" title="Restaurar backup JSON">↥ Restaurar</button><button onclick="crmExportInternalStorage()" style="background:none;border:1px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.7);font-size:10px;padding:3px 8px;border-radius:5px;cursor:pointer;margin-left:4px" title="Descargar todas las copias internas del CRM sin modificar datos">🛟 Copias internas</button><input id="crm-restore-file" type="file" accept=".json,application/json" style="display:none" onchange="crmRestoreBackupFile(this)">
   </div>
 </div>
 <div id="notif-panel" style="display:none;position:fixed;top:56px;right:16px;width:340px;max-width:calc(100vw - 32px);background:white;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,0.22);z-index:1000;overflow:hidden">
@@ -510,6 +510,28 @@ function saveState() {
   }
   updateHeader();
   return true;
+}
+
+function crmExportInternalStorage() {
+  const copies = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith('mimcook_crm_')) {
+      copies.push({key, value: localStorage.getItem(key)});
+    }
+  }
+  const pack = {
+    createdAt: new Date().toISOString(),
+    origin: location.origin,
+    copies
+  };
+  const blob = new Blob([JSON.stringify(pack, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'mimcook_copias_internas_' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 function exportBackup() {
