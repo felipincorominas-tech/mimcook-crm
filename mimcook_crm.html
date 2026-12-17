@@ -3124,6 +3124,8 @@ function crmSaveOperacion(id){
   estado:stateNew,canalPrecio:canal,descuentoExtra:extra,modoPrecio:'auto',precioManual:manual===''?null:crmN(manual),
   importe:amount,valorTipo:manual===''?'estimado':'precio_manual',rangoMin:min,rangoMax:max,
   cierre:crmInput('op-close'),accion:crmInput('op-action').trim(),fechaAccion:crmInput('op-action-date'),notas:crmInput('op-notes').trim()};
+ // Cuando las unidades son exactas, el potencial debe coincidir con el precio actual y no conservar rangos históricos obsoletos.
+ if(min!=null&&max!=null&&min===max)Object.assign(data,{potencialMinEuros:amount,potencialMaxEuros:amount,potencialNota:'Precio neto actual para '+max+' unidades'});
  if(record)Object.assign(record,data);else(state.operaciones=state.operaciones||[]).push({id:++nextId,...data});
  saveState();closeModal();crmRenderOperaciones();
 }
