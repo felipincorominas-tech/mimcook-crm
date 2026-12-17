@@ -2738,12 +2738,12 @@ function renderComisiones(){
   const reserved=records.filter(c=>mcStatus(c)==='reservada');
   const reservedTotal=reserved.reduce((a,c)=>a+mcTotal(c),0);
   const reservedAdvances=reserved.reduce((a,c)=>a+mcAdvance(c),0);
-  // Proyección de comisiones no cobradas. No incluye ventas DEMO ni comisiones cobradas.
-  const totalPendiente=sum('reservada')+sum('prevista')+sum('pendiente')+sum('por_cobrar');
+  // Cada cifra se muestra por su estado contable. «Por cobrar» nunca incluye reservas, previstas ni pendientes.
   document.getElementById('com-resumen').innerHTML=[
-    ['TOTAL AÚN NO COBRADO · estimado',mcMoney(totalPendiente)],['Reservas',mcMoney(sum('reservada'))],
-    ['Previstas',mcMoney(sum('prevista'))],['Pendientes',mcMoney(sum('pendiente'))],
-    ['Por cobrar',mcMoney(sum('por_cobrar'))],
+    ['TOTAL POR COBRAR',mcMoney(sum('por_cobrar'))],
+    ['Reservas · comisión futura',mcMoney(sum('reservada'))],
+    ['Pendientes · no exigibles',mcMoney(sum('pendiente'))],
+    ['Previstas · estimadas',mcMoney(sum('prevista'))],
     ['Cobradas',mcMoney(sum('cobrada'))],['Equipos DEMO',demo]
   ].map(x=>'<div class="kpi-card" style="min-width:170px"><div class="kpi-val" style="font-size:22px">'+x[1]+'</div><div class="kpi-label">'+x[0]+'</div></div>').join('');
   document.getElementById('com-tbody').innerHTML=records.filter(match).map(c=>{
