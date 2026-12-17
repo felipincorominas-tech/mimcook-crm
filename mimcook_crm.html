@@ -2838,7 +2838,12 @@ function mcFormData(){
   return {cliente:val('mc-cliente').trim(),num:val('mc-num').trim(),fechaCierre:val('mc-fecha'),fechaPrevista:val('mc-prevista'),fechaCobro:val('mc-cobro'),fechaFactura:val('mc-factura'),numeroFactura:val('mc-numfactura').trim(),anticipoTipo:val('mc-anticipo-tipo'),anticipoValor:mcNum(val('mc-anticipo')),fechaAnticipo:val('mc-fecha-anticipo'),fechaEntrega:val('mc-entrega'),notas:val('mc-notas').trim(),
     canal:val('mc-canal'),estadoComision:val('mc-estado'),tipoPago:val('mc-pago'),productos,
     descuentoBase:mcNum(val('mc-base')),descuentoVolumen:val('mc-vol-auto').checked?'auto':mcNum(val('mc-volume')),
-    descuentoExtra:mcNum(val('mc-extra')),precioFinalManual:val('mc-manual').trim(),
+    descuentoExtra:mcNum(val('mc-extra')),
+    importeFacturadoAnterior:mcNum(val('mc-tramo-anterior')),
+    importeFacturadoAjuste:mcNum(val('mc-tramo-ajuste')),
+    referenciaFacturaAnterior:val('mc-ref-anterior').trim(),
+    totalDesdeTramos:document.getElementById('mc-sumar-tramos').checked,
+    precioFinalManual:document.getElementById('mc-sumar-tramos').checked ? String(Math.round((mcNum(val('mc-tramo-anterior'))+mcNum(val('mc-tramo-ajuste')))*100)/100) : val('mc-manual').trim(),
     pctComision:mcNum(val('mc-pct')),cobrada:val('mc-estado')==='cobrada'?'si':'no'};
 }
 function mcChannelChange(){
@@ -2854,7 +2859,8 @@ function mcRecalc(){
   const result=document.getElementById('mc-preview');if(!result)return;
   const d=mcFormData(),base=mcBase(d),units=mcUnits(d);
   const vol=d.descuentoVolumen==='auto'?(d.canal==='distribuidor'?(units>=6?10:units>=3?5:0):0):d.descuentoVolumen;
-  result.textContent='Tarifa: '+mcMoney(base)+' · '+units+' equipos · Volumen: '+vol+'% · Venta final sin IVA: '+mcMoney(mcTotal(d))+' · Anticipo: '+mcMoney(mcAdvance(d))+' · Pendiente pedido: '+mcMoney(Math.max(0,mcTotal(d)-mcAdvance(d)))+' · Comisión estimada: '+mcMoney(mcCommission(d));
+  const parts=d.importeFacturadoAnterior+d.importeFacturadoAjuste;
+  result.textContent='Tarifa: '+mcMoney(base)+' · '+units+' equipos · Volumen: '+vol+'% · Venta final sin IVA: '+mcMoney(mcTotal(d))+' · Anticipo: '+mcMoney(mcAdvance(d))+' · Pendiente pedido: '+mcMoney(Math.max(0,mcTotal(d)-mcAdvance(d)))+' · Comisión estimada: '+mcMoney(mcCommission(d))+(parts?' · Facturación por tramos: '+mcMoney(d.importeFacturadoAnterior)+' + '+mcMoney(d.importeFacturadoAjuste)+' = '+mcMoney(parts)+(d.totalDesdeTramos?' (aplicada al total)':' (solo informativo)'):'');
 }
 function openNewComisionModal(id){
   const previous=id?state.comisiones.find(c=>c.id===id):null;
@@ -2881,7 +2887,12 @@ function openNewComisionModal(id){
    '<div class="field"><label>Descuento volumen</label><div style="display:flex;gap:8px;align-items:center"><label style="font-size:11px"><input type="checkbox" id="mc-vol-auto" checked> Automático</label><select id="mc-volume"><option value="0">0%</option><option value="5">5%</option><option value="10">10%</option></select></div></div>'+
    '<div class="field"><label>Descuento extraordinario adicional (%)</label><input id="mc-extra" type="number" min="0" max="100" step="0.01" value="0"></div>'+
    '<div class="field"><label>Precio TOTAL manual sin IVA (€) · opcional</label><input id="mc-manual" type="number" min="0" step="0.01" placeholder="Vacío = cálculo automático"></div>'+
-   '<div class="field"><label>Comisión (%)</label><input id="mc-pct" type="number" min="0" step="0.01"></div>'+
+   '<div class="field full" style="border-top:1px solid #e1e1e1;padding-top:12px"><strong>Facturación en varios tramos (opcional)</strong><div style="font-size:11px;color:#777;margin-top:3px">Una sola operación y una sola comisión aunque haya una factura previa y un ajuste posterior. Importes sin IVA.</div></div>'+ 
+   '<div class="field"><label>Importe facturado anteriormente (€)</label><input id="mc-tramo-anterior" type="number" min="0" step="0.01" placeholder="Ej. 3024"></div>'+ 
+   '<div class="field"><label>Importe facturado en ajuste posterior (€)</label><input id="mc-tramo-ajuste" type="number" min="0" step="0.01" placeholder="Ej. 8673.35"></div>'+ 
+   '<div class="field"><label>Referencia de factura anterior</label><input id="mc-ref-anterior" placeholder="Si se conoce"></div>'+ 
+   '<div class="field"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="mc-sumar-tramos"> Usar suma de tramos como valor de venta</label><div style="font-size:11px;color:#777">Actívalo solo si ambos importes están realmente facturados y corresponden a esta misma venta.</div></div>'+ 
+   '<div class="field"><label>Comisión (%) · editable por operación</label><input id="mc-pct" type="number" min="0" max="100" step="0.01"></div>'+
    '<div class="field full"><label>Notas</label><textarea id="mc-notas"></textarea></div></div>'+
    '<div id="mc-preview" style="padding:12px;background:#f5f4f0;border-radius:8px;font-size:12px;margin-top:12px"></div>'+
    '<div class="modal-footer"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="mcSave('+(id||0)+')">Guardar operación</button></div>');
@@ -2894,10 +2905,13 @@ function openNewComisionModal(id){
   set('volume',c.descuentoVolumen==='auto'?0:(c.descuentoVolumen||0));
   document.getElementById('mc-vol-auto').checked=c.descuentoVolumen===undefined||c.descuentoVolumen==='auto';
   set('extra',c.descuentoExtra);set('manual',Array.isArray(c.productos)?c.precioFinalManual:mcTotal(c));set('pct',c.pctComision===''?(channel==='distribuidor'?2:4):c.pctComision);
+  set('tramo-anterior',c.importeFacturadoAnterior);set('tramo-ajuste',c.importeFacturadoAjuste);set('ref-anterior',c.referenciaFacturaAnterior);
+  document.getElementById('mc-sumar-tramos').checked=c.totalDesdeTramos===true;
+  if(previous && c.pctComision!==undefined && c.pctComision!=='')document.getElementById('mc-pct').dataset.custom='1';
   set('notas',c.notas);
   document.getElementById('mc-canal').addEventListener('change',mcChannelChange);
   ['base','pct'].forEach(key=>document.getElementById('mc-'+key).addEventListener('input',e=>{e.target.dataset.custom='1';mcRecalc();}));
-  ['estado','pago','volume','vol-auto','extra','manual','anticipo-tipo','anticipo'].forEach(key=>document.getElementById('mc-'+key).addEventListener('input',mcRecalc));
+  ['estado','pago','volume','vol-auto','extra','manual','anticipo-tipo','anticipo','tramo-anterior','tramo-ajuste','sumar-tramos'].forEach(key=>document.getElementById('mc-'+key).addEventListener('input',mcRecalc));
   const lines=mcProducts(c);(lines.length?lines:[{modelo:'GO',gas:'GP',unidades:1}]).forEach(mcAddLine);
   mcRecalc();
 }
@@ -2905,7 +2919,8 @@ function mcSave(id){
   const d=mcFormData();
   if(!d.cliente){alert('Indica un cliente o distribuidor.');return;}
   if(!d.productos.length||d.productos.some(p=>!Number.isInteger(p.unidades)||p.unidades<1)){alert('Añade al menos una línea con unidades válidas.');return;}
-  if([d.descuentoBase,d.descuentoExtra].some(v=>v<0||v>100)){alert('Los descuentos deben estar entre 0 y 100%.');return;}
+  if([d.descuentoBase,d.descuentoExtra,d.pctComision].some(v=>v<0||v>100)){alert('Los descuentos y el porcentaje de comisión deben estar entre 0 y 100%.');return;}
+  if(d.totalDesdeTramos && (!d.importeFacturadoAnterior || !d.importeFacturadoAjuste)){alert('Para sumar tramos, introduce ambos importes sin IVA.');return;}
   if(d.canal==='demo'){d.estadoComision='demo';d.pctComision=0;}
   if(d.anticipoValor<0 || (d.anticipoTipo==='porcentaje' && d.anticipoValor>100)){alert('Comprueba el anticipo: debe ser positivo y, si es porcentaje, como máximo 100%.');return;}
   if(d.estadoComision==='reservada' && mcAdvance(d)>mcTotal(d)){alert('El anticipo no puede superar el valor del pedido.');return;}
