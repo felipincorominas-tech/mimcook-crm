@@ -161,6 +161,11 @@ select.cell-select { border: 1px solid #f5c842; border-radius: 4px; padding: 2px
     <button onclick="if(confirm('¿Exportar copia de seguridad (backup) de todos los datos?')){exportBackup();}" style="background:none;border:1px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.6);font-size:10px;padding:3px 8px;border-radius:5px;cursor:pointer;margin-left:4px" title="Exportar backup">💾 Backup</button><button onclick="document.getElementById('crm-restore-file').click()" style="background:none;border:1px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.7);font-size:10px;padding:3px 8px;border-radius:5px;cursor:pointer;margin-left:4px" title="Restaurar backup JSON">↥ Restaurar</button><button onclick="crmExportInternalStorage()" style="background:none;border:1px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.7);font-size:10px;padding:3px 8px;border-radius:5px;cursor:pointer;margin-left:4px" title="Descargar todas las copias internas del CRM sin modificar datos">🛟 Copias internas</button><input id="crm-restore-file" type="file" accept=".json,application/json" style="display:none" onchange="crmRestoreBackupFile(this)">
   </div>
 </div>
+<div id="crm-backup-alert" style="display:none;padding:10px 24px;background:#fff3d4;border-bottom:1px solid #e6d4a3;color:#4d3e1a;font-size:12px;line-height:1.55">
+ <strong>🛡️ Protección de datos Mimcook.</strong> <span class="crm-backup-message">Descarga una copia fuera de Chrome.</span>
+ <button type="button" class="btn" onclick="exportBackup()" style="margin-left:10px">💾 Descargar copia externa</button>
+ <button type="button" class="btn" onclick="crmExportInternalStorage()" style="margin-left:4px">🛟 Copias internas</button>
+</div>
 <div id="notif-panel" style="display:none;position:fixed;top:56px;right:16px;width:340px;max-width:calc(100vw - 32px);background:white;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,0.22);z-index:1000;overflow:hidden">
   <div style="padding:14px 16px;border-bottom:1px solid #f0f0f0;font-size:13px;font-weight:700;color:#1a1a1a;display:flex;justify-content:space-between;align-items:center">
     🔔 Notificaciones
@@ -403,6 +408,9 @@ function fixDuplicateIds(arr) {
 const CRM_STORAGE_KEY = 'mimcook_crm_v20';
 const CRM_STORAGE_PREVIOUS_KEY = 'mimcook_crm_v20_previous';
 const CRM_STORAGE_TEMP_KEY = 'mimcook_crm_v20_write_test';
+const CRM_STORAGE_DAILY_KEY = 'mimcook_crm_v20_daily_snapshot';
+const CRM_STORAGE_DAILY_META_KEY = 'mimcook_crm_v20_daily_snapshot_meta';
+const CRM_BACKUP_EXPORT_DATE_KEY = 'mimcook_crm_last_external_export';
 const CRM_LEGACY_KEYS = Array.from({length:18}, (_,i) => 'mimcook_crm_v' + (19-i));
 let crmStorageWritable = true;
 let crmStorageIssue = '';
@@ -441,7 +449,7 @@ function crmPrepareLoadedState(candidate) {
 
 function loadState() {
   // Nunca borrar claves antiguas al abrir: pueden ser la única copia recuperable.
-  const candidates = [CRM_STORAGE_KEY, ...CRM_LEGACY_KEYS];
+  const candidates = [CRM_STORAGE_KEY, CRM_STORAGE_PREVIOUS_KEY, CRM_STORAGE_DAILY_KEY, ...CRM_LEGACY_KEYS];
   let foundStoredData = false;
   const unreadable = [];
   for (const key of candidates) {
@@ -450,9 +458,15 @@ function loadState() {
     foundStoredData = true;
     try {
       const parsed = JSON.parse(saved);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Formato no válido');
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
+          || !Array.isArray(parsed.comisiones) || !Array.isArray(parsed.proformas)
+          || !Array.isArray(parsed.distribuidores)) throw new Error('Copia comercial incompleta');
       crmPrepareLoadedState(parsed);
       crmLoadedStorageKey = key;
+      if(key!==CRM_STORAGE_KEY){
+        crmStorageWritable=false;
+        crmStorageIssue='RECUPERACIÓN SEGURA: La copia principal no está disponible o está dañada. Se muestran datos de «'+key+'» SIN sobrescribir las copias existentes. Descarga primero «Copias internas» y solicita recuperación antes de editar.';
+      }
       return;
     } catch (e) {
       unreadable.push(key);
@@ -469,6 +483,31 @@ function loadState() {
   }
 }
 
+function crmDataCountBySection(obj){
+ const sections=['comisiones','distribuidores','proformas','pipeline','demos','acciones','clientesFinales','operaciones','ventasVerificadas'];
+ return Object.fromEntries(sections.map(k=>[k,Array.isArray(obj?.[k])?obj[k].length:0]));
+}
+function crmDataLossCheck(beforeJson,afterObj){
+ if(!beforeJson)return [];
+ try{
+  const before=crmDataCountBySection(JSON.parse(beforeJson)),after=crmDataCountBySection(afterObj);
+  return Object.keys(before).filter(key=>{
+   const n=before[key],m=after[key],drop=n-m;
+   return (n>=1 && m===0) || (n>=4 && drop>=Math.max(2,Math.ceil(n*0.3)));
+  }).map(key=>key+' ('+before[key]+' → '+after[key]+')');
+ }catch(e){return ['Copia actual ilegible'];}
+}
+function crmRefreshBackupBanner(){
+ const banner=document.getElementById('crm-backup-alert');if(!banner)return;
+ let last=0;
+ try{last=Date.parse(localStorage.getItem(CRM_BACKUP_EXPORT_DATE_KEY)||'')||0;}catch(e){}
+ const stale=!last || Date.now()-last>7*24*60*60*1000;
+ banner.style.display=(stale||!crmStorageWritable)?'block':'none';
+ const description=banner.querySelector('.crm-backup-message');
+ if(description)description.textContent=!crmStorageWritable?
+  'Modo seguro: no se pueden guardar cambios hasta recuperar o revisar los datos. Descarga primero las copias internas.':
+  'Hace más de 7 días que no descargas una copia externa, o todavía no consta ninguna. Descarga una copia y guárdala fuera de Chrome (por ejemplo, en Drive).';
+}
 function saveState() {
   if (!crmStorageWritable) {
     if (!crmStorageWarningShown) {
@@ -480,7 +519,28 @@ function saveState() {
 
   const serialized = JSON.stringify(state);
   const previous = localStorage.getItem(CRM_STORAGE_KEY);
+  const suspicious=crmDataLossCheck(previous,state);
+  if(suspicious.length){
+    crmStorageWritable=false;
+    crmStorageIssue='BLOQUEO POR SEGURIDAD: se ha detectado una reducción grande o vaciado de registros: '+suspicious.join(', ')+'. Se ha impedido sobrescribir la copia anterior. Descarga «Copias internas» para conservar los datos antes de seguir.';
+    alert(crmStorageIssue);
+    crmRefreshBackupBanner();
+    return false;
+  }
   try {
+    // Guardar una instantánea del día ANTES del primer cambio, si hay espacio.
+    // Es respaldo local de emergencia; no sustituye al JSON guardado fuera de Chrome.
+    if(previous!==null && previous!==serialized){
+      const today=new Date().toISOString().slice(0,10);
+      let day='';
+      try{day=(localStorage.getItem(CRM_STORAGE_DAILY_META_KEY)||'').slice(0,10);}catch(e){}
+      if(day!==today){
+        try{
+          localStorage.setItem(CRM_STORAGE_DAILY_KEY,previous);
+          localStorage.setItem(CRM_STORAGE_DAILY_META_KEY,new Date().toISOString());
+        }catch(e){/* No borrar ninguna copia cuando se agota el espacio. */}
+      }
+    }
     // Escritura en dos fases: comprobar espacio antes de tocar la copia activa.
     localStorage.setItem(CRM_STORAGE_TEMP_KEY, serialized);
     if (localStorage.getItem(CRM_STORAGE_TEMP_KEY) !== serialized) throw new Error('No se pudo verificar la escritura temporal');
@@ -510,6 +570,7 @@ function saveState() {
     ind._t = setTimeout(() => ind.style.display = 'none', 2000);
   }
   updateHeader();
+  crmRefreshBackupBanner();
   return true;
 }
 
@@ -552,6 +613,8 @@ function exportBackup() {
   a.href = url; a.download = `mimcook_backup_${fecha}.json`;
   a.click();
   URL.revokeObjectURL(url);
+  try{localStorage.setItem(CRM_BACKUP_EXPORT_DATE_KEY,new Date().toISOString());}catch(e){}
+  crmRefreshBackupBanner();
 }
 
 
@@ -3366,7 +3429,8 @@ state.comisiones.forEach(c => {
     }
   }
 });
-saveState();
+// Al abrir la página no reescribir Chrome solo por leer/normalizar el estado.
+crmRefreshBackupBanner();
 
 renderClientes();
 renderDistribuidores();
