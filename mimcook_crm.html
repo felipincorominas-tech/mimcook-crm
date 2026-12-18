@@ -278,8 +278,7 @@ select.cell-select { border: 1px solid #f5c842; border-radius: 4px; padding: 2px
     <button class="btn active" id="com-all" onclick="setComFilter('all')">Todas</button>
     <button class="btn" id="com-res" onclick="setComFilter('reservada')">📅 Reservadas</button>
     <button class="btn" id="com-prev" onclick="setComFilter('prevista')">📄 Previstas</button>
-    <button class="btn" id="com-pend" onclick="setComFilter('pendiente')">⏳ Pendientes</button>
-    <button class="btn" id="com-pen" onclick="setComFilter('por_cobrar')">💶 Por cobrar</button>
+    <button class="btn" id="com-pend" onclick="setComFilter('pendiente')">💶 Pendientes · por cobrar</button>
     <button class="btn" id="com-cob" onclick="setComFilter('cobrada')">✅ Cobradas</button>
     <button class="btn" id="com-demo" onclick="setComFilter('demo')">📦 Ventas DEMO</button>
     <button class="btn" onclick="mcOpenZuminDemo()" title="Preparar registro de equipo DEMO vendido a Zumin y evitar duplicados">+ DEMO Zumin</button> <button class="btn btn-primary" style="margin-left:auto" onclick="openNewComisionModal()">+ Nueva operación</button>
@@ -2716,7 +2715,9 @@ const mcNum = v => { const n=Number(String(v==null?'':v).trim().replace(/\s/g,''
 const mcProducts = c => Array.isArray(c.productos) && c.productos.length ? c.productos : (c.modelo ? [{modelo:(String(c.modelo).toUpperCase().includes('PRO')?'PRO':'GO'),gas:String(c.modelo).toUpperCase().includes('GN')?'GN':String(c.modelo).toUpperCase().includes('GP')?'GP':'',unidades:mcNum(c.unidades),pvp:0}]:[]);
 const mcUnits = c => mcProducts(c).reduce((sum,p)=>sum+mcNum(p.unidades),0);
 const mcChannel = c => c.canal || (c.tipoVenta==='demo'?'demo':'final');
-const mcStatus = c => mcChannel(c)==='demo'?'demo':(c.estadoComision || (c.cobrada==='si'?'cobrada':'pendiente'));
+// Compatibilidad no destructiva: los registros antiguos 'por_cobrar' se leen como 'pendiente'.
+// No se reescriben los datos del navegador al cargar; ambos significan comisión debida.
+const mcStatus = c => { const raw=mcChannel(c)==='demo'?'demo':(c.estadoComision || (c.cobrada==='si'?'cobrada':'pendiente')); return raw==='por_cobrar'?'pendiente':raw; };
 const mcBase = c => mcProducts(c).reduce((sum,p)=>sum+mcNum(p.unidades)*(mcNum(p.pvp)||MC_PVP[p.modelo]||0),0);
 const mcDiscount = (c,base) => {
   if(c.precioFinalManual!==undefined && c.precioFinalManual!==null && c.precioFinalManual!=='')return mcNum(c.precioFinalManual);
@@ -2746,38 +2747,38 @@ function renderComisiones(){
   document.getElementById('com-resumen').innerHTML=[
     ['💶 TOTAL A COBRAR · solo PENDIENTE',mcMoney(sum('pendiente'))],
     ['📅 Reservas · excluidas',mcMoney(sum('reservada'))],
-    ['⏳ Nº operaciones PENDIENTE',records.filter(c=>mcStatus(c)==='pendiente').length],
+    ['💶 Nº comisiones por cobrar',records.filter(c=>mcStatus(c)==='pendiente').length],
     ['📄 Previstas · excluidas',mcMoney(sum('prevista'))],
     ['Cobradas',mcMoney(sum('cobrada'))],['Equipos DEMO',demo]
-  ].map(x=>'<div class="kpi-card" style="min-width:170px"><div class="kpi-val" style="font-size:22px">'+x[1]+'</div><div class="kpi-label">'+x[0]+'</div></div>').join('')+'<div style="flex-basis:100%;font-size:12px;padding:8px 0;color:#666">El TOTAL A COBRAR incluye <strong>únicamente la comisión de las operaciones con estado «Pendiente»</strong>. Reservadas, previstas, por cobrar (otra categoría), cobradas y DEMO se excluyen.</div>';
+  ].map(x=>'<div class="kpi-card" style="min-width:170px"><div class="kpi-val" style="font-size:22px">'+x[1]+'</div><div class="kpi-label">'+x[0]+'</div></div>').join('')+'<div style="flex-basis:100%;font-size:12px;padding:8px 0;color:#666">El TOTAL A COBRAR incluye <strong>únicamente la comisión de las operaciones con estado «Pendiente»</strong>. Las reservadas, previstas, cobradas y DEMO quedan fuera. Los registros antiguos con estado «Por cobrar» se interpretan también como «Pendiente» sin modificar sus datos.</div>';
   document.getElementById('com-tbody').innerHTML=records.filter(match).map(c=>{
     const products=mcProducts(c), channel=mcChannel(c),status=mcStatus(c);
     const models=products.map(p=>mcEsc(p.unidades)+' × '+mcEsc(p.modelo)+(p.gas?' '+mcEsc(p.gas):'')).join('<br>')||'—';
     const disc=Array.isArray(c.productos) ? [mcNum(c.descuentoBase)+'% base', (c.descuentoVolumen==='auto'||c.descuentoVolumen===undefined?'auto':mcNum(c.descuentoVolumen)+'%')+' volumen', mcNum(c.descuentoExtra)?mcNum(c.descuentoExtra)+'% extra':'', c.precioFinalManual!==''&&c.precioFinalManual!==undefined?'Manual':''].filter(Boolean).join(' · ') : 'Histórico';
-    const label={reservada:'📅 Reservada',prevista:'📄 Prevista',pendiente:'⏳ Pendiente',por_cobrar:'💶 Por cobrar',cobrada:'✅ Cobrada',demo:'📦 DEMO'}[status]||status;
+    const label={reservada:'📅 Reservada',prevista:'📄 Prevista',pendiente:'💶 Pendiente · por cobrar',cobrada:'✅ Cobrada',demo:'📦 DEMO'}[status]||status;
     return '<tr><td><strong>'+mcEsc(c.cliente)+'</strong>'+(c.num?'<div style="font-size:11px;color:#888">'+mcEsc(c.num)+'</div>':'')+'</td>'+
       '<td>'+mcEsc(c.fechaCierre||'—')+'</td><td>'+models+'</td><td>'+mcEsc(channel)+'</td>'+
       '<td style="font-size:11px">'+mcEsc(disc)+'</td><td style="font-weight:700">'+mcMoney(mcTotal(c))+'</td>'+
       '<td>'+(status==='demo'?'<span style="color:#888">0 % · DEMO</span>':'<select class="cell-select" aria-label="Porcentaje de comisión" title="Cambiar comisión solo de esta operación" onchange="mcSetRate('+c.id+',this.value)">'+([2,4].includes(mcRate(c))?[]:[[String(mcRate(c)),mcRate(c)+' % · actual']]).concat([['2','2 %'],['4','4 %']]).map(v=>'<option value="'+v[0]+'" '+(Number(v[0])===mcRate(c)?'selected':'')+'>'+v[1]+'</option>').join('')+'</select>')+'</td><td style="font-weight:700;color:#2d7a2d">'+mcMoney(mcCommission(c))+'</td>'+
       '<td><select class="cell-select" onchange="mcSetStatus('+c.id+',this.value)">'+
-      [['reservada','📅 Reservada'],['prevista','📄 Prevista'],['pendiente','⏳ Pendiente'],['por_cobrar','💶 Por cobrar'],['cobrada','✅ Cobrada'],['demo','📦 DEMO']].map(o=>'<option value="'+o[0]+'" '+(status===o[0]?'selected':'')+'>'+o[1]+'</option>').join('')+'</select></td>'+
+      [['reservada','📅 Reservada'],['prevista','📄 Prevista'],['pendiente','💶 Pendiente · por cobrar'],['cobrada','✅ Cobrada'],['demo','📦 DEMO']].map(o=>'<option value="'+o[0]+'" '+(status===o[0]?'selected':'')+'>'+o[1]+'</option>').join('')+'</select></td>'+
       '<td style="max-width:180px;font-size:12px">'+(status==='reservada'?'<div>Anticipo: '+mcMoney(mcAdvance(c))+'</div><div>Pendiente pedido: '+mcMoney(Math.max(0,mcTotal(c)-mcAdvance(c)))+'</div>':'')+mcEsc(c.notas||'')+'</td>'+
       '<td style="white-space:nowrap"><button class="btn" onclick="openNewComisionModal('+c.id+')">Editar</button> <button class="btn btn-danger" onclick="deleteCom('+c.id+')">✕</button></td></tr>';
   }).join('')||'<tr><td colspan="11" style="text-align:center;color:#888;padding:25px">No hay operaciones en esta categoría</td></tr>';
 
   // Resumen sin filtros: la suma no varía al alternar las pestañas de estado.
   // Nunca agregar facturas verificadas a las operaciones de comisión: pueden referirse a la misma venta.
-  const st=['reservada','prevista','pendiente','por_cobrar','cobrada','demo'];
+  const st=['reservada','prevista','pendiente','cobrada','demo'];
   const statuses={
-   reservada:'Reservadas',prevista:'Previstas',pendiente:'Pendientes',
-   por_cobrar:'Por cobrar',cobrada:'Cobradas',demo:'DEMO (sin comisión)'
+   reservada:'Reservadas',prevista:'Previstas',pendiente:'Pendientes · por cobrar',
+   cobrada:'Cobradas',demo:'DEMO (sin comisión)'
   };
   const buckets=Object.fromEntries(st.map(status=>{
    const filtered=records.filter(c=>mcStatus(c)===status);
    return [status,{count:filtered.length,units:filtered.reduce((a,c)=>a+mcUnits(c),0),amount:filtered.reduce((a,c)=>a+mcTotal(c),0),commission:filtered.reduce((a,c)=>a+mcCommission(c),0)}];
   }));
   const allSales=st.reduce((a,k)=>a+buckets[k].amount,0);
-  const confirmed=buckets.por_cobrar.amount+buckets.cobrada.amount;
+  const confirmed=buckets.pendiente.amount+buckets.cobrada.amount;
   const pending=buckets.pendiente.amount;
   const prospective=buckets.reservada.amount+buckets.prevista.amount;
   const totalComm=st.reduce((a,k)=>a+buckets[k].commission,0);
@@ -2813,8 +2814,8 @@ function renderComisiones(){
 }
 function setComFilter(val){
   comFilter=val;
-  ['all','res','prev','pend','pen','cob','demo'].forEach(k=>document.getElementById('com-'+k)?.classList.remove('active'));
-  const keys={all:'all',reservada:'res',prevista:'prev',pendiente:'pend',por_cobrar:'pen',cobrada:'cob',demo:'demo'};
+  ['all','res','prev','pend','cob','demo'].forEach(k=>document.getElementById('com-'+k)?.classList.remove('active'));
+  const keys={all:'all',reservada:'res',prevista:'prev',pendiente:'pend',cobrada:'cob',demo:'demo'};
   document.getElementById('com-'+keys[val])?.classList.add('active');
   renderComisiones();
 }
@@ -2972,7 +2973,7 @@ function openNewComisionModal(id){
    '<div class="field"><label>Número de proforma (opcional)</label><input id="mc-num"></div>'+
    '<div class="field"><label>Fecha operación</label><input type="date" id="mc-fecha"></div>'+
    '<div class="field"><label>Canal</label><select id="mc-canal"><option value="final">Cliente final</option><option value="distribuidor">Distribuidor</option><option value="demo">Venta DEMO a distribuidor</option></select></div>'+
-   '<div class="field"><label>Estado de comisión</label><select id="mc-estado"><option value="reservada">Reservada · entrega futura</option><option value="prevista">Prevista / proforma enviada</option><option value="pendiente">Pendiente · falta validar</option><option value="por_cobrar">Por cobrar · comisión devengada</option><option value="cobrada">Cobrada</option><option value="demo">DEMO · sin comisión</option></select></div>'+
+   '<div class="field"><label>Estado de comisión</label><select id="mc-estado"><option value="reservada">Reservada · entrega futura</option><option value="prevista">Prevista / proforma enviada</option><option value="pendiente">Pendiente · por cobrar de ICC</option><option value="cobrada">Cobrada</option><option value="demo">DEMO · sin comisión</option></select></div>'+
    '<div class="field"><label>Fecha prevista / cierre</label><input type="date" id="mc-prevista"></div>'+
    '<div class="field"><label>Fecha de cobro comisión</label><input type="date" id="mc-cobro"></div>'+ 
    '<div class="field"><label>Número de factura</label><input id="mc-numfactura" placeholder="Opcional"></div>'+ 
