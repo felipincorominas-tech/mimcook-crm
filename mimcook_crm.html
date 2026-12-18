@@ -2740,12 +2740,12 @@ function renderComisiones(){
   const reservedAdvances=reserved.reduce((a,c)=>a+mcAdvance(c),0);
   // Cada cifra se muestra por su estado contable. «Por cobrar» nunca incluye reservas, previstas ni pendientes.
   document.getElementById('com-resumen').innerHTML=[
-    ['TOTAL POR COBRAR',mcMoney(sum('por_cobrar'))],
-    ['Reservas · comisión futura',mcMoney(sum('reservada'))],
-    ['Pendientes · no exigibles',mcMoney(sum('pendiente'))],
-    ['Previstas · estimadas',mcMoney(sum('prevista'))],
+    ['💶 TOTAL POR COBRAR · solo devengadas',mcMoney(sum('por_cobrar'))],
+    ['📅 Reservas · NO por cobrar',mcMoney(sum('reservada'))],
+    ['⏳ Pendientes · NO por cobrar',mcMoney(sum('pendiente'))],
+    ['📄 Previstas · NO por cobrar',mcMoney(sum('prevista'))],
     ['Cobradas',mcMoney(sum('cobrada'))],['Equipos DEMO',demo]
-  ].map(x=>'<div class="kpi-card" style="min-width:170px"><div class="kpi-val" style="font-size:22px">'+x[1]+'</div><div class="kpi-label">'+x[0]+'</div></div>').join('');
+  ].map(x=>'<div class="kpi-card" style="min-width:170px"><div class="kpi-val" style="font-size:22px">'+x[1]+'</div><div class="kpi-label">'+x[0]+'</div></div>').join('')+'<div style="flex-basis:100%;font-size:12px;padding:8px 0;color:#666">Por cobrar = únicamente comisiones devengadas aún no abonadas por ICC. Las operaciones reservadas, previstas o pendientes de validar <strong>NO forman parte de esta suma.</strong></div>';
   document.getElementById('com-tbody').innerHTML=records.filter(match).map(c=>{
     const products=mcProducts(c), channel=mcChannel(c),status=mcStatus(c);
     const models=products.map(p=>mcEsc(p.unidades)+' × '+mcEsc(p.modelo)+(p.gas?' '+mcEsc(p.gas):'')).join('<br>')||'—';
@@ -2781,12 +2781,13 @@ function renderComisiones(){
   const invoiced=verified.reduce((a,v)=>a+crmN(v.importe),0);
   const invoicedUnits=verified.reduce((a,v)=>a+crmTotalUnits(v),0);
   const cards=[
-   ['Total operaciones en Comisiones',mcMoney(allSales),'Incluye reservas, previstas y DEMO'],
-   ['Ventas en fase de cobro o cobradas',mcMoney(confirmed),'Por cobrar + cobradas, según estado de comisión'],
+   ['💶 COMISIÓN POR COBRAR · única exigible',mcMoney(buckets.por_cobrar.commission),'Exclusivamente estado Por cobrar; excluye reservadas, previstas y pendientes'],
+   ['Valor total registrado · no facturación',mcMoney(allSales),'Incluye reservas, previstas, cobradas y DEMO; no es dinero por cobrar'],
+   ['Valor comercial devengado/cobrado',mcMoney(confirmed),'Valor de venta de operaciones clasificadas como por cobrar o cobradas; no es tu comisión'],
    ['Operaciones pendientes',mcMoney(pending),'Aún falta validar factura, pago o derecho a comisión'],
    ['Reservas + previstas',mcMoney(prospective),'Potencial comercial, no facturación'],
    ['Importe de operaciones DEMO',mcMoney(buckets.demo.amount),'Sin comisión'],
-   ['Comisiones totales calculadas',mcMoney(totalComm),'Todos los estados salvo DEMO'],
+   ['Comisiones registradas · todos los estados',mcMoney(totalComm),'Incluye expectativas futuras; no equivale a dinero pendiente de pago'],
    ['Facturación verificada (registro aparte)',mcMoney(invoiced),verified.length+' facturas · '+invoicedUnits+' unidades']
   ];
   document.getElementById('com-totals').innerHTML=
