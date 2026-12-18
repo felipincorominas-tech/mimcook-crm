@@ -2913,6 +2913,7 @@ const MC_DEMO_DECLARADAS=[
  {name:'Ramón Marín (distribuidor)',count:1,status:'Vendida',hint:'ramon marin|r. marin|r marin'},
  {name:'Diamond Ibérica',count:3,status:'Vendidas',hint:'diamond'},
  {name:'House Collection',count:1,status:'Vendida',hint:'house collection'},
+ {name:'Cocineros Canarias',count:2,status:'Vendidas',hint:'cocineros canarias'},
  {name:'Suministros UNIC',count:1,status:'Prevista · aún no vendida',hint:'suministros unic'}
 ];
 function mcRenderDemoDistribuidores(){
@@ -2926,7 +2927,11 @@ function mcRenderDemoDistribuidores(){
   const matched=list.filter(x=>tokens.some(token=>String(x.cliente||'').toLocaleLowerCase('es-ES').includes(token)));
   const registered=matched.reduce((n,x)=>n+mcUnits(x),0);
   const isPending=item.status.startsWith('Prevista');
-  const note=isPending?'No debe registrarse como venta cerrada':registered>=item.count?'Conciliada en Chrome':(registered?'Registradas '+registered+'; faltan por revisar '+(item.count-registered):'No consta como DEMO en este navegador');
+  const otherRecords=(state.comisiones||[]).filter(x=>tokens.some(token=>String(x.cliente||'').toLocaleLowerCase('es-ES').includes(token)) && mcStatus(x)!=='demo');
+  const note=isPending?'No debe registrarse como venta cerrada':
+    registered>=item.count?'Conciliada en Chrome':
+    otherRecords.length?'Consta venta en Comisiones bajo otro estado; revisar sin duplicar':
+    (registered?'Registradas '+registered+'; faltan por revisar '+(item.count-registered):'No consta como DEMO en este navegador');
   return '<tr><td><strong>'+mcEsc(item.name)+'</strong></td><td>'+item.count+'</td><td>'+mcEsc(item.status)+'</td><td>'+mcEsc(note)+'</td></tr>';
  }).join('');
  const recordedUnits=list.reduce((n,c)=>n+mcUnits(c),0);
@@ -2938,7 +2943,7 @@ function mcRenderDemoDistribuidores(){
     ['Vendidas declaradas',declared],['Histórico adicional a verificar',archived],['Próximas ventas · no cerradas',planned],['Unidades DEMO registradas en Chrome',recordedUnits]
   ].map(x=>'<div class="kpi-card"><div class="kpi-val" style="font-size:24px">'+x[1]+'</div><div class="kpi-label">'+x[0]+'</div></div>').join('')+'</div>'+
   '<div class="table-wrap"><table><thead><tr><th>Distribuidor</th><th>Uds informadas</th><th>Situación</th><th>Conciliación con Chrome</th></tr></thead><tbody>'+htmlRows+'</tbody></table></div>'+
-  '<p style="font-size:11px;color:#777;margin-top:12px">House Collection: venta DEMO cobrada el 03/11/2026, documentada en el informe comercial de noviembre. Cocineros Canarias compró 2 GO GP a tarifa distribuidor; dispone de equipos para demostraciones, pero NO consta que esas dos unidades se facturaran como venta DEMO. Original Paella y Hogar Hotel Díaz tienen equipos históricos, sin nueva venta DEMO acreditada. El total declarado no debe sumarse a los datos del navegador si coinciden. La operación de Ramón Marín para DEMO es distinta de Hotel Marina.</p>';
+  '<p style="font-size:11px;color:#777;margin-top:12px">House Collection: venta DEMO cobrada el 03/11/2026, documentada en el informe comercial de noviembre. Cocineros Canarias: Felipe confirma que las 2 GO GP adquiridas se destinan a demostraciones. La compra histórica está registrada a tarifa distribuidor, no consta descuento DEMO; su comisión y su clasificación comercial deben revisarse antes de reclasificar o duplicar el registro.  Original Paella y Hogar Hotel Díaz tienen equipos históricos, sin nueva venta DEMO acreditada. El total declarado no debe sumarse a los datos del navegador si coinciden. La operación de Ramón Marín para DEMO es distinta de Hotel Marina.</p>';
 }
 
 function mcChannelChange(){
