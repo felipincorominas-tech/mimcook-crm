@@ -282,7 +282,7 @@ select.cell-select { border: 1px solid #f5c842; border-radius: 4px; padding: 2px
     <button class="btn" id="com-pen" onclick="setComFilter('por_cobrar')">💶 Por cobrar</button>
     <button class="btn" id="com-cob" onclick="setComFilter('cobrada')">✅ Cobradas</button>
     <button class="btn" id="com-demo" onclick="setComFilter('demo')">📦 Ventas DEMO</button>
-    <button class="btn btn-primary" style="margin-left:auto" onclick="openNewComisionModal()">+ Nueva operación</button>
+    <button class="btn" onclick="mcOpenZuminDemo()" title="Preparar registro de equipo DEMO vendido a Zumin y evitar duplicados">+ DEMO Zumin</button> <button class="btn btn-primary" style="margin-left:auto" onclick="openNewComisionModal()">+ Nueva operación</button>
   </div>
   <div id="com-resumen" style="display:flex;gap:14px;margin-bottom:18px;flex-wrap:wrap"></div>
   <div class="table-wrap">
@@ -292,6 +292,7 @@ select.cell-select { border: 1px solid #f5c842; border-radius: 4px; padding: 2px
     </table>
   </div>
   <div id="com-totals"></div>
+  <div id="com-demo-distribuidores" style="background:white;border:1px solid #e4e7ec;border-radius:12px;padding:17px;margin-top:20px;margin-bottom:16px"></div>
 </div>
 <div id="view-operaciones" class="view">
   <div class="toolbar">
@@ -2721,7 +2722,10 @@ const mcDiscount = (c,base) => {
   if(c.precioFinalManual!==undefined && c.precioFinalManual!==null && c.precioFinalManual!=='')return mcNum(c.precioFinalManual);
   const primary=mcChannel(c)==='distribuidor'||mcChannel(c)==='demo'?mcNum(c.descuentoBase===undefined?30:c.descuentoBase):mcNum(c.descuentoBase);
   const units=mcUnits(c), volume=c.descuentoVolumen==='auto'||c.descuentoVolumen===undefined?(mcChannel(c)==='distribuidor'?(units>=6?10:units>=3?5:0):0):mcNum(c.descuentoVolumen);
-  return Math.round(base*(1-primary/100)*(1-volume/100)*(1-mcNum(c.descuentoExtra)/100)*100)/100;
+  // Equipos para demostración: -10 % adicional sucesivo sobre precio del distribuidor.
+  // Los precios finales negociados a mano tienen prioridad y no se modifican.
+  const demoExtra=mcChannel(c)==='demo'?10:0;
+  return Math.round(base*(1-primary/100)*(1-volume/100)*(1-demoExtra/100)*(1-mcNum(c.descuentoExtra)/100)*100)/100;
 };
 const mcTotal = c => {
   if(Array.isArray(c.productos)&&c.productos.length)return mcDiscount(c,mcBase(c));
@@ -2804,6 +2808,7 @@ function renderComisiones(){
    '<div style="font-size:11px;color:#777;margin-top:12px;line-height:1.5">El total de Comisiones reúne importes de operaciones de distinto estado y <strong>no es la facturación real de ICC</strong>. '+
    'La cifra «Facturación verificada» procede exclusivamente del registro de facturas en Ventas y forecast, que puede contener las mismas operaciones. <strong>No se suman ambos totales</strong>. '+
    'El Excel agregado de Anna no aporta importes netos por factura y, por ello, tampoco se añade a estos euros.</div>';
+  mcRenderDemoDistribuidores();
 
 }
 function setComFilter(val){
@@ -2846,11 +2851,11 @@ function mcAddLine(item){
   const box=document.getElementById('mc-lines');
   const line=document.createElement('div');line.className='mc-line';line.style.cssText='display:grid;grid-template-columns:1fr 1fr 100px 36px;gap:6px;margin-bottom:8px';
   line.innerHTML='<select class="mc-modelo"><option value="GO">GO · 3.995€</option><option value="PRO">PRO · 4.800€</option></select>'+
-    '<select class="mc-gas"><option value="GP">Propano (GP)</option><option value="GN">Natural (GN)</option></select>'+
+    '<select class="mc-gas"><option value="">Gas por confirmar</option><option value="GP">Propano (GP)</option><option value="GN">Natural (GN)</option></select>'+
     '<input class="mc-uds" type="number" min="1" step="1" value="1" title="Unidades">'+
     '<button class="btn btn-danger" type="button" onclick="this.parentNode.remove();mcRecalc()">✕</button>';
   box.appendChild(line);
-  if(item){line.querySelector('.mc-modelo').value=item.modelo==='PRO'?'PRO':'GO';line.querySelector('.mc-gas').value=item.gas==='GN'?'GN':'GP';line.querySelector('.mc-uds').value=mcNum(item.unidades)||1;}
+  if(item){line.querySelector('.mc-modelo').value=item.modelo==='PRO'?'PRO':'GO';line.querySelector('.mc-gas').value=item.gas==='GN'?'GN':item.gas==='GP'?'GP':'';line.querySelector('.mc-uds').value=mcNum(item.unidades)||1;}
   line.querySelectorAll('select,input').forEach(el=>el.addEventListener('input',mcRecalc));
   mcRecalc();
 }
@@ -2868,6 +2873,58 @@ function mcFormData(){
     precioFinalManual:document.getElementById('mc-sumar-tramos').checked ? String(Math.round((mcNum(val('mc-tramo-anterior'))+mcNum(val('mc-tramo-ajuste')))*100)/100) : val('mc-manual').trim(),
     pctComision:mcNum(val('mc-pct')),cobrada:val('mc-estado')==='cobrada'?'si':'no'};
 }
+
+/* Entrada asistida sin guardar automáticamente, para no duplicar datos del Chrome del usuario.
+   1 DEMO Zumin confirmada verbalmente; modelo GO orientativo, gas/importe/fecha por comprobar. */
+function mcOpenZuminDemo(){
+ const existing=(state.comisiones||[]).filter(c=>
+  /zumin/i.test(String(c.cliente||'')) && mcChannel(c)==='demo');
+ if(existing.length){
+  alert('Ya consta '+existing.length+' operación(es) DEMO de Zumin en este navegador. Se abrirá la primera para revisar sus datos, sin crear otra.');
+  openNewComisionModal(existing[0].id);
+  return;
+ }
+ openNewComisionModal();
+ const client=document.getElementById('mc-cliente');if(!client)return;
+ client.value='Zumin Canarias';
+ const channel=document.getElementById('mc-canal');channel.value='demo';
+ mcChannelChange();
+ document.getElementById('mc-base').value='30';
+ document.getElementById('mc-vol-auto').checked=true;
+ document.getElementById('mc-extra').value='0';
+ document.getElementById('mc-manual').value='';
+ document.getElementById('mc-pct').value='0';
+ document.getElementById('mc-estado').value='demo';
+ document.getElementById('mc-notas').value=
+   'Mimcook destinada a DEMO de Zumin (Canarias), 1 unidad informada por Felipe. '+
+   'GO seleccionado como referencia de tarifa demo; confirmar modelo, gas, precio y fecha antes de dar los datos por definitivos. '+
+   'No se genera comisión por equipo DEMO.';
+ document.getElementById('mc-lines').innerHTML='';
+ mcAddLine({modelo:'GO',gas:'',unidades:1});
+ mcRecalc();
+}
+/* Resumen de las ventas DEMO realmente grabadas en el CRM, separado de demos realizadas. */
+function mcRenderDemoDistribuidores(){
+ const target=document.getElementById('com-demo-distribuidores');if(!target)return;
+ const list=(state.comisiones||[]).filter(c=>mcStatus(c)==='demo');
+ const groups=new Map();
+ list.forEach(c=>{
+  const label=String(c.cliente||'Distribuidor sin nombre').trim();
+  const key=label.toLocaleLowerCase('es-ES');
+  if(!groups.has(key))groups.set(key,{name:label,units:0,total:0,records:0});
+  const g=groups.get(key);g.units+=mcUnits(c);g.total+=mcTotal(c);g.records++;
+ });
+ const totals=[...groups.values()].sort((a,b)=>b.units-a.units);
+ target.innerHTML='<div style="font-size:16px;font-weight:700;margin-bottom:5px">📦 Equipos vendidos para demostraciones</div>'+
+  '<div style="font-size:12px;color:#777;margin-bottom:12px">Solo equipos DEMO grabados como venta en Comisiones. No incluye demostraciones realizadas ni compras aún no verificadas. Comisión: 0 €.</div>'+
+  (totals.length?
+   '<div class="table-wrap"><table><thead><tr><th>Distribuidor</th><th>Operaciones</th><th>Equipos DEMO</th><th>Valor neto s/IVA</th></tr></thead><tbody>'+
+    totals.map(g=>'<tr><td>'+mcEsc(g.name)+'</td><td>'+g.records+'</td><td><strong>'+g.units+'</strong></td><td>'+mcMoney(g.total)+'</td></tr>').join('')+
+    '</tbody><tfoot><tr style="font-weight:700"><td>Total</td><td>'+list.length+'</td><td>'+list.reduce((a,c)=>a+mcUnits(c),0)+'</td><td>'+mcMoney(list.reduce((a,c)=>a+mcTotal(c),0))+'</td></tr></tfoot></table></div>'
+   :'<p style="font-size:12px;color:#777">Todavía no constan ventas DEMO guardadas en esta sección.</p>')+
+  '<p style="font-size:11px;color:#777;margin-top:12px">Pendiente de conciliar con la información comercial: Zumin (1 equipo informado) y House Collection (1 equipo adquirido para demos, modelo GO GN según Administración). No se añaden automáticamente para evitar duplicados.</p>';
+}
+
 function mcChannelChange(){
   const channel=document.getElementById('mc-canal').value;
   const base=document.getElementById('mc-base');
@@ -2946,7 +3003,7 @@ function mcSave(id){
   if(d.canal==='demo'){d.estadoComision='demo';d.pctComision=0;}
   if(d.anticipoValor<0 || (d.anticipoTipo==='porcentaje' && d.anticipoValor>100)){alert('Comprueba el anticipo: debe ser positivo y, si es porcentaje, como máximo 100%.');return;}
   if(d.estadoComision==='reservada' && mcAdvance(d)>mcTotal(d)){alert('El anticipo no puede superar el valor del pedido.');return;}
-  else if(d.estadoComision==='demo'){alert('Selecciona un estado de comisión válido para esta venta.');return;}
+  if(d.estadoComision==='demo' && d.canal!=='demo'){alert('La categoría DEMO exige el canal de venta DEMO.');return;}
   // 'Pendiente' aún requiere validación; 'Por cobrar' se elige cuando la comisión ya está devengada.
   const old=id?state.comisiones.find(c=>c.id===id):null;
   if(old){Object.assign(old,d);}else{state.comisiones.push(Object.assign({id:++nextId},d));}
