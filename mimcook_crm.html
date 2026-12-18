@@ -463,6 +463,16 @@ function loadState() {
           || !Array.isArray(parsed.distribuidores)) throw new Error('Copia comercial incompleta');
       crmPrepareLoadedState(parsed);
       crmLoadedStorageKey = key;
+      // Una copia principal formalmente válida también puede haber perdido registros.
+      // Si la copia anterior contiene muchas más filas, no sobrescribir ni un dato.
+      if(key===CRM_STORAGE_KEY){
+        const previousCopy=localStorage.getItem(CRM_STORAGE_PREVIOUS_KEY);
+        const unexpectedlyMissing=crmDataLossCheck(previousCopy,parsed);
+        if(unexpectedlyMissing.length){
+          crmStorageWritable=false;
+          crmStorageIssue='ALERTA DE INTEGRIDAD: la copia anterior conserva más datos que la actual ('+unexpectedlyMissing.join(', ')+'). Este CRM está bloqueado para evitar sobrescribir ambas. Descarga «Copias internas» y compara antes de restaurar.';
+        }
+      }
       if(key!==CRM_STORAGE_KEY){
         crmStorageWritable=false;
         crmStorageIssue='RECUPERACIÓN SEGURA: La copia principal no está disponible o está dañada. Se muestran datos de «'+key+'» SIN sobrescribir las copias existentes. Descarga primero «Copias internas» y solicita recuperación antes de editar.';
