@@ -2903,26 +2903,42 @@ function mcOpenZuminDemo(){
  mcAddLine({modelo:'GO',gas:'',unidades:1});
  mcRecalc();
 }
-/* Resumen de las ventas DEMO realmente grabadas en el CRM, separado de demos realizadas. */
+
+/* Control comercial declarado por Felipe: no confundir con el registro del navegador.
+   Los importes, modelos y tipos de gas no informados NO se inventan.
+   Los datos de este bloque son informativos, NO alteran Comisiones. */
+const MC_DEMO_DECLARADAS=[
+ {name:'Zumin Canarias',count:1,status:'Vendida',hint:'zumin'},
+ {name:'Procuina',count:1,status:'Vendida',hint:'procuina'},
+ {name:'Ramón Marín (distribuidor)',count:1,status:'Vendida',hint:'ramon marin|r. marin|r marin'},
+ {name:'Diamond Ibérica',count:3,status:'Vendidas',hint:'diamond'},
+ {name:'House Collection',count:1,status:'Histórico a validar',hint:'house collection'},
+ {name:'Suministros UNIC',count:1,status:'Prevista · aún no vendida',hint:'suministros unic'}
+];
 function mcRenderDemoDistribuidores(){
  const target=document.getElementById('com-demo-distribuidores');if(!target)return;
  const list=(state.comisiones||[]).filter(c=>mcStatus(c)==='demo');
- const groups=new Map();
- list.forEach(c=>{
-  const label=String(c.cliente||'Distribuidor sin nombre').trim();
-  const key=label.toLocaleLowerCase('es-ES');
-  if(!groups.has(key))groups.set(key,{name:label,units:0,total:0,records:0});
-  const g=groups.get(key);g.units+=mcUnits(c);g.total+=mcTotal(c);g.records++;
- });
- const totals=[...groups.values()].sort((a,b)=>b.units-a.units);
- target.innerHTML='<div style="font-size:16px;font-weight:700;margin-bottom:5px">📦 Equipos vendidos para demostraciones</div>'+
-  '<div style="font-size:12px;color:#777;margin-bottom:12px">Solo equipos DEMO grabados como venta en Comisiones. No incluye demostraciones realizadas ni compras aún no verificadas. Comisión: 0 €.</div>'+
-  (totals.length?
-   '<div class="table-wrap"><table><thead><tr><th>Distribuidor</th><th>Operaciones</th><th>Equipos DEMO</th><th>Valor neto s/IVA</th></tr></thead><tbody>'+
-    totals.map(g=>'<tr><td>'+mcEsc(g.name)+'</td><td>'+g.records+'</td><td><strong>'+g.units+'</strong></td><td>'+mcMoney(g.total)+'</td></tr>').join('')+
-    '</tbody><tfoot><tr style="font-weight:700"><td>Total</td><td>'+list.length+'</td><td>'+list.reduce((a,c)=>a+mcUnits(c),0)+'</td><td>'+mcMoney(list.reduce((a,c)=>a+mcTotal(c),0))+'</td></tr></tfoot></table></div>'
-   :'<p style="font-size:12px;color:#777">Todavía no constan ventas DEMO guardadas en esta sección.</p>')+
-  '<p style="font-size:11px;color:#777;margin-top:12px">Pendiente de conciliar con la información comercial: Zumin (1 equipo informado) y House Collection (1 equipo adquirido para demos, modelo GO GN según Administración). No se añaden automáticamente para evitar duplicados.</p>';
+ const declared=MC_DEMO_DECLARADAS.filter(x=>x.status==='Vendida'||x.status==='Vendidas').reduce((n,x)=>n+x.count,0);
+ const archived=MC_DEMO_DECLARADAS.filter(x=>x.status==='Histórico a validar').reduce((n,x)=>n+x.count,0);
+ const planned=MC_DEMO_DECLARADAS.filter(x=>x.status.startsWith('Prevista')).reduce((n,x)=>n+x.count,0);
+ const htmlRows=MC_DEMO_DECLARADAS.map(item=>{
+  const tokens=item.hint.split('|');
+  const matched=list.filter(x=>tokens.some(token=>String(x.cliente||'').toLocaleLowerCase('es-ES').includes(token)));
+  const registered=matched.reduce((n,x)=>n+mcUnits(x),0);
+  const isPending=item.status.startsWith('Prevista');
+  const note=isPending?'No debe registrarse como venta cerrada':registered>=item.count?'Conciliada en Chrome':(registered?'Registradas '+registered+'; faltan por revisar '+(item.count-registered):'No consta como DEMO en este navegador');
+  return '<tr><td><strong>'+mcEsc(item.name)+'</strong></td><td>'+item.count+'</td><td>'+mcEsc(item.status)+'</td><td>'+mcEsc(note)+'</td></tr>';
+ }).join('');
+ const recordedUnits=list.reduce((n,c)=>n+mcUnits(c),0);
+ const recordedAmount=list.reduce((n,c)=>n+mcTotal(c),0);
+ target.innerHTML=
+  '<div style="font-size:16px;font-weight:700;margin-bottom:8px">📦 Control de equipos DEMO vendidos a distribuidores</div>'+
+  '<p style="font-size:12px;color:#777;margin-bottom:12px">El histórico confirmado por el comercial y las operaciones guardadas en Chrome son dos fuentes que pueden solaparse. <strong>No deben sumarse entre sí.</strong> Comisión de equipos DEMO: 0 €.</p>'+
+  '<div class="kpi-grid" style="margin-bottom:14px">'+[
+    ['Vendidas declaradas',declared],['Histórico adicional a verificar',archived],['Próximas ventas · no cerradas',planned],['Unidades DEMO registradas en Chrome',recordedUnits]
+  ].map(x=>'<div class="kpi-card"><div class="kpi-val" style="font-size:24px">'+x[1]+'</div><div class="kpi-label">'+x[0]+'</div></div>').join('')+'</div>'+
+  '<div class="table-wrap"><table><thead><tr><th>Distribuidor</th><th>Uds informadas</th><th>Situación</th><th>Conciliación con Chrome</th></tr></thead><tbody>'+htmlRows+'</tbody></table></div>'+
+  '<p style="font-size:11px;color:#777;margin-top:12px">Valor de equipos DEMO efectivamente guardados en Comisiones: '+mcMoney(recordedAmount)+' sin IVA. No asignamos importes inventados a ventas comunicadas sin factura, modelo o tarifa confirmada. La operación de Ramón Marín para DEMO es distinta de Hotel Marina.</p>';
 }
 
 function mcChannelChange(){
